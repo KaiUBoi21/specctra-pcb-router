@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build && cmake --build build -j 4
+      - run: ctest --test-dir build --output-on-failure -j 4
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
+      - run: cmake --build build -j 4 && ctest --test-dir build --output-on-failure -j 4
+
+  kicad:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install KiCad
+        run: |
+          sudo add-apt-repository -y ppa:kicad/kicad-10.0-releases
+          sudo apt-get install -y --no-install-recommends kicad xvfb
+      - run: cmake -S . -B build && cmake --build build -j 4 --target dsnroute
+      - run: scripts/fetch_boards.sh build/boards
+      - name: Route real boards and run KiCad DRC
+        run: xvfb-run -a /usr/bin/python3 scripts/kicad_roundtrip.py build/dsnroute build/boards/*.kicad_pcb
